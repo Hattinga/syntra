@@ -21,7 +21,7 @@ public:
     static int readBank (const juce::String& state);
     void setProgram (int newBank, int newProgram);
     void reload();
-    bool isLoaded() const noexcept { return published.load() != nullptr; }
+    bool isLoaded() const noexcept override { return published.load() != nullptr; }
     int getBank() const noexcept { return bank; }
     int getProgramNumber() const noexcept { return program; }
 
