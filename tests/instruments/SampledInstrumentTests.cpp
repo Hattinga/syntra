@@ -7,6 +7,8 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
+#include <cstring>
 #include <iostream>
 #include <set>
 
@@ -244,6 +246,34 @@ TEST_CASE ("Damaged sound libraries never crash", "[multisampler]")
         }
     }
     SUCCEED();
+}
+
+TEST_CASE ("Damaged chunk sizes do not read past the end of a sound library", "[multisampler]")
+{
+    const TestSoundFont font;
+    juce::MemoryBlock original;
+    REQUIRE (SoundLibrary::getInstance().getFile().loadFileAsData (original));
+    const juce::TemporaryFile damaged (".sf2");
+    for (const char* chunk : {"phdr", "pbag", "pgen", "inst", "ibag", "igen", "shdr"})
+    {
+        INFO (chunk);
+        juce::MemoryBlock data (original);
+        char* const start = static_cast<char*> (data.getData());
+        char* const found = std::search (start, start + data.getSize(), chunk, chunk + 4);
+        REQUIRE (found != start + data.getSize());
+        const juce::uint32 size = juce::ByteOrder::swapIfBigEndian (0x40000000u);
+        std::memcpy (found + 4, &size, sizeof (size));
+        REQUIRE (damaged.getFile().replaceWithData (data.getData(), data.getSize()));
+
+        const double before = juce::Time::getMillisecondCounterHiRes();
+        const SoundFont broken (damaged.getFile());
+        for (const SoundFont::Preset& preset : broken.getPresets())
+        {
+            broken.load (preset.bank, preset.program);
+        }
+        CHECK (broken.getPresets().size() < data.getSize());
+        CHECK (juce::Time::getMillisecondCounterHiRes() - before < 1000.0); // reading a billion records takes far longer
+    }
 }
 
 TEST_CASE ("Real sound library", "[.soundlibrary]")

@@ -122,7 +122,8 @@ void SoundFont::readPresetData (juce::InputStream& stream, juce::int64 end)
     while (stream.getPosition() + 8 <= end)
     {
         const int id = stream.readInt();
-        const juce::int64 size = static_cast<juce::uint32> (stream.readInt());
+        const juce::int64 given = static_cast<juce::uint32> (stream.readInt());
+        const juce::int64 size = juce::jmin (given, end - stream.getPosition()); // a damaged size can claim 4 GB of records
         const juce::int64 next = stream.getPosition() + size + (size & 1);
         const auto repeat = [size] (int recordSize, const std::function<void()>& read)
         {
