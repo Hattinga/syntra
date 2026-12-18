@@ -5,11 +5,15 @@ endif()
 include(${CMAKE_CURRENT_LIST_DIR}/CPM.cmake)
 
 # JUCE 9 (AGPLv3)
+if(WIN32)
+    set(SYNTRA_JUCE_PATCH PATCH_COMMAND ${CMAKE_COMMAND} -P ${CMAKE_CURRENT_LIST_DIR}/patches/juce_wasapi_channels.cmake)
+endif()
 CPMAddPackage(
     NAME JUCE
     GITHUB_REPOSITORY juce-framework/JUCE
     GIT_TAG 9.0.7
-    GIT_SHALLOW TRUE)
+    GIT_SHALLOW TRUE
+    ${SYNTRA_JUCE_PATCH})
 
 # cpp-httplib (MIT), header-only: local HTTP server for MCP. Only the header is used.
 CPMAddPackage(
