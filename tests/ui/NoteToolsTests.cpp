@@ -1,5 +1,6 @@
 #include "engine/EngineFacade.h"
 #include "ui/DemoProject.h"
+#include "ui/NoteLane.h"
 #include "ui/NoteToolWindow.h"
 #include "ui/NoteTools.h"
 #include "ui/SyntraLookAndFeel.h"
@@ -220,4 +221,83 @@ TEST_CASE ("The tool window previews and makes one undo step", "[ui][notetools]"
     CHECK (list.getNotes().front() == note);
     CHECK (note.getLength() == kPpq + 60);
     juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
+}
+
+TEST_CASE ("Chord stamps build the right keys", "[ui][notetools]")
+{
+    const Scale none;
+    CHECK (getChordKeys (60, Chord::Major, none) == std::vector<int>{60, 64, 67});
+    CHECK (getChordKeys (60, Chord::MinorSeventh, none) == std::vector<int>{60, 63, 67, 70});
+    CHECK (getChordKeys (60, Chord::Power, none) == std::vector<int>{60, 67, 72});
+    CHECK (getChordKeys (62, Chord::ScaleTriad, Scale (0, 0)) == std::vector<int>{62, 65, 69});
+    CHECK (getChordKeys (71, Chord::ScaleSeventh, Scale (0, 0)) == std::vector<int>{71, 74, 77, 81});
+    CHECK (getChordKeys (60, Chord::ScaleTriad, none) == std::vector<int>{60, 64, 67});
+    CHECK (getChordKeys (125, Chord::Major, none) == std::vector<int>{125});
+    CHECK (getChordNames().size() == static_cast<int> (Chord::ScaleSeventh) + 1);
+}
+
+TEST_CASE ("Arpeggiate turns chords into runs", "[ui][notetools]")
+{
+    NoteFixture f;
+    f.add (0, kPpq, 64);
+    f.add (0, kPpq, 60);
+    f.add (0, kPpq, 67);
+    const auto keysOf = [] (std::vector<Note> notes)
+    {
+        std::sort (notes.begin(), notes.end(), [] (const Note& a, const Note& b) { return a.getStart() < b.getStart(); });
+        std::vector<int> keys;
+        for (const Note& note : notes)
+        {
+            keys.push_back (note.getKey());
+        }
+        return keys;
+    };
+
+    ArpOptions options;
+    options.step = kPpq / 8;
+    SECTION ("up")
+    {
+        const std::vector<Note> run = arpeggiate (f.list, f.list.getNotes(), options, &f.undo);
+        CHECK (keysOf (run) == std::vector<int>{60, 64, 67, 60, 64, 67, 60, 64});
+        CHECK (f.list.getNotes().size() == 8);
+        CHECK (run.front().getLength() == juce::roundToInt (kPpq / 8 * 0.9));
+        CHECK (f.undo.undo());
+        CHECK (keysOf (f.list.getNotes()) == std::vector<int>{64, 60, 67});
+    }
+    SECTION ("up and down over two octaves")
+    {
+        options.order = ArpOptions::Order::UpDown;
+        options.octaves = 2;
+        options.step = kPpq / 4;
+        CHECK (keysOf (arpeggiate (f.list, f.list.getNotes(), options, &f.undo)) == std::vector<int>{60, 64, 67, 72});
+        options.step = kPpq / 16;
+        CHECK (keysOf (arpeggiate (f.list, f.list.getNotes(), options, &f.undo)).size() == 16);
+    }
+    SECTION ("down")
+    {
+        options.order = ArpOptions::Order::Down;
+        options.step = kPpq / 4;
+        CHECK (keysOf (arpeggiate (f.list, f.list.getNotes(), options, &f.undo)) == std::vector<int>{67, 64, 60, 67});
+    }
+}
+
+TEST_CASE ("Note lanes map settings to 0..1", "[ui][notetools]")
+{
+    NoteFixture f;
+    const Note note = f.add (0, kStep);
+    CHECK (getLaneValue (note, NoteLane::Pan) == 0.5f);
+    CHECK (getLaneValue (note, NoteLane::FinePitch) == 0.5f);
+    setLaneValue (note, NoteLane::Pan, 0.0f, nullptr);
+    CHECK (note.getPan() == -1.0f);
+    setLaneValue (note, NoteLane::FinePitch, 0.75f, nullptr);
+    CHECK (note.getFinePitch() == 50.0f);
+    setLaneValue (note, NoteLane::Velocity, 0.0f, nullptr);
+    CHECK (note.getVelocity() == 0.01f);
+    setLaneValue (note, NoteLane::Release, 0.25f, nullptr);
+    CHECK (note.getRelease() == 0.25f);
+    CHECK (formatLaneValue (NoteLane::FinePitch, 0.75f).startsWith ("+50"));
+    CHECK (hasCentre (NoteLane::Pan));
+    CHECK_FALSE (hasCentre (NoteLane::Release));
+    CHECK (getNoteColour (0, juce::Colours::red) == juce::Colours::red);
+    CHECK (getNoteColour (3, juce::Colours::red) != getNoteColour (4, juce::Colours::red));
 }
